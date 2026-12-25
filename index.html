@@ -523,7 +523,7 @@
 
 <script>
   let activeTab = 'projects';
-  let selectedStageFilters = [];
+  let selectedStageFilter = null; // null means "All"
   let modalSelectedGlazes = [];
   let currentModalImageData = null;
   let activeEditingTarget = { type: 'project', id: null };
@@ -680,11 +680,10 @@
 
   function toggleStageFilter(stage) {
     if (stage === 'ALL') {
-      selectedStageFilters = [];
+      selectedStageFilter = null;
     } else {
-      const index = selectedStageFilters.indexOf(stage);
-      if (index > -1) selectedStageFilters.splice(index, 1);
-      else selectedStageFilters.push(stage);
+      // single-select: clicking the active filter clears it (back to All)
+      selectedStageFilter = (selectedStageFilter === stage) ? null : stage;
     }
     render();
   }
@@ -928,12 +927,12 @@
 
   function renderFilterBar() {
     const filterContainer = document.getElementById('stage-filter-bar');
-    const isAllActive = selectedStageFilters.length === 0;
+    const isAllActive = selectedStageFilter === null;
 
     let html = '';
     stages.forEach(s => {
       const count = projects.filter(p => p.stage === s).length;
-      const isActive = selectedStageFilters.includes(s);
+      const isActive = selectedStageFilter === s;
       const shortName = s.startsWith('Waiting for ') ? s.replace('Waiting for ', '') : s;
       html += `
         <div class="filter-chip ${isActive ? 'active' : ''}" onclick="toggleStageFilter('${s}')">
@@ -954,15 +953,15 @@
   function render() {
     renderFilterBar();
 
-    const filteredProjects = selectedStageFilters.length === 0 
-      ? projects 
-      : projects.filter(p => selectedStageFilters.includes(p.stage));
+    const filteredProjects = selectedStageFilter === null
+      ? projects
+      : projects.filter(p => p.stage === selectedStageFilter);
 
     const projectsContainer = document.getElementById('projects-list');
     if (filteredProjects.length === 0) {
       projectsContainer.innerHTML = `
         <div style="text-align: center; color: var(--text-muted); padding: 40px 10px; font-size: 13px;">
-          No projects found in the selected stage(s).
+          No projects found in the selected stage.
         </div>
       `;
     } else {
