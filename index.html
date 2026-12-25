@@ -569,6 +569,21 @@
     setTimeout(() => { t.style.display = 'none'; }, 2500);
   }
 
+  function todayISO() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatDate(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso + 'T00:00:00');
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+
   function openLightbox(imgSrc) {
     document.getElementById('lightbox-img').src = imgSrc;
     document.getElementById('lightbox').classList.add('active');
@@ -762,7 +777,8 @@
         stage: 'Waiting for trimming',
         glazeIds: [],
         image: w.image || null,
-        notes: w.notes || ''
+        notes: w.notes || '',
+        startedAt: todayISO()
       });
       wishlist = wishlist.filter(item => item.id !== wishlistId);
       saveData();
@@ -910,11 +926,18 @@
     const input = document.createElement(type === 'textarea' ? 'textarea' : 'input');
     input.className = 'inline-input';
     if (type === 'number') input.type = 'number';
+    if (type === 'date') input.type = 'date';
     input.value = proj[field] || '';
 
     const save = () => {
       const val = input.value.trim();
-      proj[field] = type === 'number' ? (val ? parseFloat(val) : 0) : (val || 'Unmeasured');
+      if (type === 'number') {
+        proj[field] = val ? parseFloat(val) : 0;
+      } else if (type === 'date') {
+        proj[field] = val || '';
+      } else {
+        proj[field] = val || 'Unmeasured';
+      }
       saveData();
       render();
     };
@@ -987,6 +1010,7 @@
               </div>
             </div>
 
+            <div class="meta-row">Started: <span class="editable" onclick="makeEditable(this, ${p.id}, 'startedAt', 'date')">${formatDate(p.startedAt)}</span></div>
             <div class="meta-row">Clay Body: <span class="editable" onclick="makeEditable(this, ${p.id}, 'clay')">${p.clay}</span></div>
             <div class="meta-row">Weight: <span class="editable" onclick="makeEditable(this, ${p.id}, 'weight', 'number')">${p.weight}g</span></div>
             <div class="meta-row">Before Dimensions: <span class="editable" onclick="makeEditable(this, ${p.id}, 'beforeSize')">${p.beforeSize || 'Unmeasured'}</span></div>
@@ -1180,7 +1204,8 @@
         stage: 'Waiting for trimming',
         glazeIds: [...modalSelectedGlazes],
         image: currentModalImageData,
-        notes: document.getElementById('add-notes').value.trim()
+        notes: document.getElementById('add-notes').value.trim(),
+        startedAt: todayISO()
       });
       saveData();
       showToast('Project added!');
