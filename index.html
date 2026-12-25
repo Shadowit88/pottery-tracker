@@ -537,47 +537,15 @@
     'Done'
   ];
 
-  const defaultGlazes = [
-    { id: 1, name: 'Honey Flux', cone: 'Cone 6', available: true },
-    { id: 2, name: 'Oatmeal', cone: 'Cone 6', available: true },
-    { id: 3, name: 'Celadon Blue', cone: 'Cone 5-6', available: true },
-    { id: 4, name: 'Obsidian', cone: 'Cone 6', available: false }
-  ];
-
-  const defaultProjects = [
-    {
-      id: 1,
-      title: 'Speckled Ramen Bowl',
-      clay: 'Speckled Buff',
-      weight: 1000,
-      beforeSize: '18cm W × 10cm H',
-      afterSize: '16cm W × 9cm H',
-      stage: 'Waiting for trimming',
-      glazeIds: [1, 2],
-      image: null,
-      notes: 'Started with 1kg clay. Trim foot ring when slightly drier.'
-    }
-  ];
-
-  const defaultWishlist = [
-    { 
-      id: 1, 
-      title: 'Large Textured Vase', 
-      targetWeight: 1200, 
-      image: null,
-      notes: 'Try coil technique with carved rib pattern' 
-    }
-  ];
-
   if (navigator.storage && navigator.storage.persist) {
     navigator.storage.persist().then(granted => {
       if (granted) console.log("Storage persistence granted.");
     });
   }
 
-  let glazes = JSON.parse(localStorage.getItem('pottery_glazes')) || defaultGlazes;
-  let projects = JSON.parse(localStorage.getItem('pottery_projects')) || defaultProjects;
-  let wishlist = JSON.parse(localStorage.getItem('pottery_wishlist')) || defaultWishlist;
+  let glazes = JSON.parse(localStorage.getItem('pottery_glazes')) || [];
+  let projects = JSON.parse(localStorage.getItem('pottery_projects')) || [];
+  let wishlist = JSON.parse(localStorage.getItem('pottery_wishlist')) || [];
 
   let autoBackupEnabled = JSON.parse(localStorage.getItem('pottery_auto_backup_enabled')) ?? false;
   let lastBackupTimestamp = parseInt(localStorage.getItem('pottery_last_backup_time')) || 0;
