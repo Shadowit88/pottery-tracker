@@ -530,7 +530,7 @@
       <div class="glaze-select-grid" id="fields-modal-chips"></div>
       <div style="display: flex; gap: 8px; margin-top: 14px;">
         <button class="btn btn-secondary" style="flex:1;" onclick="closeModal('fields-modal')">Cancel</button>
-        <button class="btn" style="flex:1;" onclick="saveProjectFields()">Save</button>
+        <button class="btn" style="flex:1;" onclick="saveFieldsModal()">Save</button>
       </div>
     </div>
   </div>
@@ -545,7 +545,7 @@
   let modalOptionalFields = [];
   let modalOptionalValues = {};
   let fieldsModalSelection = [];
-  let editingFieldsProjectId = null;
+  let editingFieldsTarget = { type: 'project', id: null };
   let currentModalImageData = null;
   let activeEditingTarget = { type: 'project', id: null };
   const MAX_IMAGE_COUNT = 20;
@@ -554,8 +554,7 @@
     { key: 'clay', label: 'Clay Body', type: 'text', placeholder: 'e.g. Speckled Buff' },
     { key: 'weight', label: 'Weight (g)', type: 'number', placeholder: 'e.g. 500' },
     { key: 'beforeSize', label: 'Before Dimensions', type: 'text', placeholder: 'e.g. 10cm W × 8cm H' },
-    { key: 'afterSize', label: 'After Dimensions', type: 'text', placeholder: 'e.g. 14cm W × 8cm H' },
-    { key: 'image', label: 'Photo', type: 'image' }
+    { key: 'afterSize', label: 'After Dimensions', type: 'text', placeholder: 'e.g. 14cm W × 8cm H' }
   ];
 
   const stages = [
@@ -593,38 +592,59 @@
     return val === legacyOptionalDefaults[key];
   }
 
-  // Convert older saved projects: drop untouched placeholder fields so they behave
+  // Convert older saved items: drop untouched placeholder fields so they behave
   // like optional fields the user never chose to add.
-  function normalizeProjects() {
+  function normalizeOptionalItem(item) {
     let changed = false;
-    projects.forEach(p => {
-      if (!Array.isArray(p.optionalFields)) {
-        const enabled = [];
-        optionalProjectFields.forEach(f => {
-          if (Object.prototype.hasOwnProperty.call(p, f.key)) {
-            if (isLegacyPlaceholder(f.key, p[f.key])) {
-              delete p[f.key];
-              changed = true;
-            } else {
-              enabled.push(f.key);
-            }
-          }
-        });
-        p.optionalFields = enabled;
-        changed = true;
-      } else {
-        optionalProjectFields.forEach(f => {
-          if (!p.optionalFields.includes(f.key) && Object.prototype.hasOwnProperty.call(p, f.key)) {
-            delete p[f.key];
+    if (item.image === null || item.image === '') {
+      delete item.image;
+      changed = true;
+    }
+    if (Array.isArray(item.optionalFields) && item.optionalFields.includes('image')) {
+      item.optionalFields = item.optionalFields.filter(k => k !== 'image');
+      changed = true;
+    }
+    if (!Array.isArray(item.optionalFields)) {
+      const enabled = [];
+      optionalProjectFields.forEach(f => {
+        if (Object.prototype.hasOwnProperty.call(item, f.key)) {
+          if (isLegacyPlaceholder(f.key, item[f.key])) {
+            delete item[f.key];
             changed = true;
+          } else {
+            enabled.push(f.key);
           }
-        });
+        }
+      });
+      item.optionalFields = enabled;
+      changed = true;
+    } else {
+      optionalProjectFields.forEach(f => {
+        if (!item.optionalFields.includes(f.key) && Object.prototype.hasOwnProperty.call(item, f.key)) {
+          delete item[f.key];
+          changed = true;
+        }
+      });
+    }
+    return changed;
+  }
+
+  function normalizeData() {
+    let changed = false;
+    projects.forEach(p => normalizeOptionalItem(p) && (changed = true));
+    wishlist.forEach(w => {
+      if (Object.prototype.hasOwnProperty.call(w, 'targetWeight')) {
+        const tw = Number(w.targetWeight);
+        if (tw && tw !== 1000) w.weight = tw;
+        delete w.targetWeight;
+        changed = true;
       }
+      if (normalizeOptionalItem(w)) changed = true;
     });
     if (changed) saveData();
   }
 
-  normalizeProjects();
+  normalizeData();
 
   function countTotalImages() {
     const projectImages = projects.filter(p => Boolean(p.image)).length;
@@ -669,6 +689,28 @@
     if (val === '' || val === null || val === undefined) return 'Click to add...';
     if (field.type === 'number') return `${val}g`;
     return val;
+  }
+
+  function optionalRowsHtml(item, itemType) {
+    return optionalProjectFields
+      .filter(f => f.type !== 'image' && hasOptionalField(item, f.key))
+      .map(f => {
+        const inputType = f.type === 'number' ? ', \'number\'' : '';
+        return `<div class="meta-row">${f.label}: <span class="editable" onclick="makeEditable(this, ${item.id}, '${f.key}'${inputType}, 'text', '${itemType}')">${optionalFieldDisplay(item, f)}</span></div>`;
+      })
+      .join('');
+  }
+
+  function glazeTagsHtml(item, itemType) {
+    const assigned = (item.glazeIds || []).map(id => glazes.find(g => g.id === id)).filter(Boolean);
+    return `
+      <div class="glaze-section-title">Glazes:</div>
+      <div class="glaze-tags editable" onclick="makeEditable(this, ${item.id}, 'glazeIds', 'glazes', '${itemType}')">
+        ${assigned.length > 0
+          ? assigned.map(g => `<span class="glaze-tag">${g.name}</span>`).join('')
+          : '<span class="glaze-tag" style="background:#e0e0e0; color:#666;">None / Raw Finish</span>'}
+      </div>
+    `;
   }
 
   function openLightbox(imgSrc) {
@@ -742,7 +784,7 @@
             projects = imported.projects;
             glazes = imported.glazes;
             wishlist = imported.wishlist;
-            normalizeProjects();
+            normalizeData();
             saveData();
             render();
             closeModal('backup-modal');
@@ -860,23 +902,22 @@
   function startWishlistProject(wishlistId) {
     const w = wishlist.find(item => item.id === wishlistId);
     if (w) {
+      const enabledFields = Array.isArray(w.optionalFields) ? w.optionalFields : [];
       const newProject = {
         id: Date.now(),
         title: w.title,
         stage: 'Waiting for trimming',
-        glazeIds: [],
+        glazeIds: [...(w.glazeIds || [])],
         notes: w.notes || '',
         startedAt: todayISO(),
-        optionalFields: []
+        optionalFields: [...enabledFields]
       };
-      if (w.targetWeight !== undefined && w.targetWeight !== null && w.targetWeight !== '' && Number(w.targetWeight) !== 0) {
-        newProject.weight = w.targetWeight;
-        newProject.optionalFields.push('weight');
-      }
-      if (w.image) {
-        newProject.image = w.image;
-        newProject.optionalFields.push('image');
-      }
+      optionalProjectFields.forEach(f => {
+        if (enabledFields.includes(f.key) && Object.prototype.hasOwnProperty.call(w, f.key)) {
+          newProject[f.key] = w[f.key];
+        }
+      });
+      if (w.image) newProject.image = w.image;
       projects.unshift(newProject);
       wishlist = wishlist.filter(item => item.id !== wishlistId);
       saveData();
@@ -900,12 +941,7 @@
   function removePhoto(type, id) {
     if (type === 'project') {
       const item = projects.find(p => p.id === id);
-      if (item) {
-        delete item.image;
-        if (Array.isArray(item.optionalFields)) {
-          item.optionalFields = item.optionalFields.filter(k => k !== 'image');
-        }
-      }
+      if (item) delete item.image;
     } else if (type === 'wishlist') {
       const item = wishlist.find(w => w.id === id);
       if (item) delete item.image;
@@ -952,11 +988,7 @@
       processImageFile(file, (dataUrl) => {
         if (activeEditingTarget.type === 'project') {
           const item = projects.find(p => p.id === activeEditingTarget.id);
-          if (item) {
-            item.image = dataUrl;
-            if (!Array.isArray(item.optionalFields)) item.optionalFields = [];
-            if (!item.optionalFields.includes('image')) item.optionalFields.push('image');
-          }
+          if (item) item.image = dataUrl;
         } else if (activeEditingTarget.type === 'wishlist') {
           const item = wishlist.find(w => w.id === activeEditingTarget.id);
           if (item) item.image = dataUrl;
@@ -991,9 +1023,9 @@
     e.target.value = '';
   }
 
-  function makeEditable(element, projectId, field, type = 'text') {
-    const proj = projects.find(p => p.id === projectId);
-    if (!proj) return;
+  function makeEditable(element, itemId, field, type = 'text', itemType = 'project') {
+    const item = (itemType === 'project' ? projects : wishlist).find(p => p.id === itemId);
+    if (!item) return;
 
     if (type === 'glazes') {
       const select = document.createElement('select');
@@ -1004,24 +1036,20 @@
       const blankOpt = document.createElement('option');
       blankOpt.value = 'none';
       blankOpt.innerText = '-- None / Raw Finish --';
-      if (proj.glazeIds.length === 0) blankOpt.selected = true;
+      if ((item.glazeIds || []).length === 0) blankOpt.selected = true;
       select.appendChild(blankOpt);
 
       glazes.filter(g => g.available).forEach(g => {
         const opt = document.createElement('option');
         opt.value = g.id;
         opt.innerText = g.name;
-        if (proj.glazeIds.includes(g.id)) opt.selected = true;
+        if ((item.glazeIds || []).includes(g.id)) opt.selected = true;
         select.appendChild(opt);
       });
 
       select.onblur = () => {
         const selected = Array.from(select.selectedOptions).map(o => o.value);
-        if (selected.includes('none')) {
-          proj.glazeIds = [];
-        } else {
-          proj.glazeIds = selected.map(o => parseInt(o));
-        }
+        item.glazeIds = selected.includes('none') ? [] : selected.map(o => parseInt(o));
         saveData();
         render();
       };
@@ -1034,14 +1062,14 @@
     input.className = 'inline-input';
     if (type === 'number') input.type = 'number';
     if (type === 'date') input.type = 'date';
-    input.value = proj[field] || '';
+    input.value = item[field] || '';
 
     const save = () => {
       const val = input.value.trim();
       if (type === 'number') {
-        proj[field] = val ? parseFloat(val) : 0;
+        item[field] = val ? parseFloat(val) : 0;
       } else {
-        proj[field] = val;
+        item[field] = val;
       }
       saveData();
       render();
@@ -1120,16 +1148,8 @@
       `;
     } else {
       projectsContainer.innerHTML = filteredProjects.map(p => {
-        const assignedGlazes = (p.glazeIds || []).map(id => glazes.find(g => g.id === id)).filter(Boolean);
         const stageIdx = stages.indexOf(p.stage);
-        const optionalRows = optionalProjectFields
-          .filter(f => f.type !== 'image' && hasOptionalField(p, f.key))
-          .map(f => {
-            const inputType = f.type === 'number' ? ', \'number\'' : '';
-            return `<div class="meta-row">${f.label}: <span class="editable" onclick="makeEditable(this, ${p.id}, '${f.key}'${inputType})">${optionalFieldDisplay(p, f)}</span></div>`;
-          })
-          .join('');
-        const hasPhotoField = hasOptionalField(p, 'image');
+        const optionalRows = optionalRowsHtml(p, 'project');
         
         return `
           <div class="card">
@@ -1151,21 +1171,14 @@
 
             <div class="meta-row">Starting date: <span class="editable" onclick="makeEditable(this, ${p.id}, 'startedAt', 'date')">${formatDate(p.startedAt)}</span></div>
             ${optionalRows}
-            <div class="meta-row">Notes: <span class="editable" onclick="makeEditable(this, ${p.id}, 'notes', 'textarea')">${p.notes || 'Click to add notes...'}</span></div>
+            <div class="meta-row">Notes: <span class="editable" onclick="makeEditable(this, ${p.id}, 'notes', 'textarea', 'project')">${p.notes || 'Click to add notes...'}</span></div>
             
-            <div class="glaze-section-title">Glazes:</div>
-            <div class="glaze-tags editable" onclick="makeEditable(this, ${p.id}, 'glazeIds', 'glazes')">
-              ${assignedGlazes.length > 0 
-                ? assignedGlazes.map(g => `<span class="glaze-tag">${g.name}</span>`).join('') 
-                : '<span class="glaze-tag" style="background:#e0e0e0; color:#666;">None / Raw Finish</span>'}
-            </div>
+            ${glazeTagsHtml(p, 'project')}
 
             <div class="card-footer">
-              ${hasPhotoField ? `
-                <button class="btn btn-outline btn-sm" onclick="triggerGalleryPicker('project', ${p.id})">🖼️ ${p.image ? 'Choose Photo' : 'Add Photo'}</button>
-                ${p.image ? `<button class="btn btn-outline btn-sm" onclick="removePhoto('project', ${p.id})">🗑️ Photo</button>` : ''}
-              ` : ''}
-              <button class="btn btn-outline btn-sm" onclick="openFieldsModal(${p.id})">+ Add details</button>
+              <button class="btn btn-outline btn-sm" onclick="triggerGalleryPicker('project', ${p.id})">🖼️ ${p.image ? 'Choose Photo' : 'Add Photo'}</button>
+              ${p.image ? `<button class="btn btn-outline btn-sm" onclick="removePhoto('project', ${p.id})">🗑️ Photo</button>` : ''}
+              <button class="btn btn-outline btn-sm" onclick="openFieldsModal('project', ${p.id})">+ Add details</button>
               <button class="btn btn-danger btn-sm" onclick="deleteProject(${p.id})">Delete</button>
             </div>
           </div>
@@ -1188,27 +1201,31 @@
       </div>
     `).join('');
 
-    document.getElementById('wishlist-list').innerHTML = wishlist.map(w => `
-      <div class="card">
-        ${w.image ? `
-          <div class="project-image-container" onclick="openLightbox('${w.image}')">
-            <img src="${w.image}" alt="${w.title}" />
+    document.getElementById('wishlist-list').innerHTML = wishlist.map(w => {
+      return `
+        <div class="card">
+          ${w.image ? `
+            <div class="project-image-container" onclick="openLightbox('${w.image}')">
+              <img src="${w.image}" alt="${w.title}" />
+            </div>
+          ` : ''}
+          <div class="card-header">
+            <div class="card-title editable" onclick="makeEditable(this, ${w.id}, 'title', 'text', 'wishlist')">${w.title}</div>
           </div>
-        ` : ''}
-        <div class="card-header">
-          <div class="card-title">${w.title}</div>
-          <span class="badge badge-trimming">${w.targetWeight}g target</span>
+          ${optionalRowsHtml(w, 'wishlist')}
+          <div class="meta-row">Notes: <span class="editable" onclick="makeEditable(this, ${w.id}, 'notes', 'textarea', 'wishlist')">${w.notes || 'Click to add notes...'}</span></div>
+          ${glazeTagsHtml(w, 'wishlist')}
+          
+          <div class="card-footer">
+            <button class="btn btn-outline btn-sm" onclick="triggerGalleryPicker('wishlist', ${w.id})">🖼️ ${w.image ? 'Choose Photo' : 'Add Photo'}</button>
+            ${w.image ? `<button class="btn btn-outline btn-sm" onclick="removePhoto('wishlist', ${w.id})">🗑️ Photo</button>` : ''}
+            <button class="btn btn-outline btn-sm" onclick="openFieldsModal('wishlist', ${w.id})">+ Add details</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteWishlist(${w.id})">Delete</button>
+            <button class="btn btn-sm" onclick="startWishlistProject(${w.id})">Start Project</button>
+          </div>
         </div>
-        ${w.notes ? `<div class="meta-row">Notes: <span>${w.notes}</span></div>` : ''}
-        
-        <div class="card-footer">
-          <button class="btn btn-outline btn-sm" onclick="triggerGalleryPicker('wishlist', ${w.id})">🖼️ ${w.image ? 'Choose Photo' : 'Add Photo'}</button>
-          ${w.image ? `<button class="btn btn-outline btn-sm" onclick="removePhoto('wishlist', ${w.id})">🗑️ Photo</button>` : ''}
-          <button class="btn btn-danger btn-sm" onclick="deleteWishlist(${w.id})">Delete</button>
-          <button class="btn btn-sm" onclick="startWishlistProject(${w.id})">Start Project</button>
-        </div>
-      </div>
-    `).join('');
+      `;
+    }).join('');
   }
 
   function toggleModalGlazeSelect(glazeId) {
@@ -1248,12 +1265,8 @@
 
   function toggleModalOptionalField(key) {
     const idx = modalOptionalFields.indexOf(key);
-    if (idx > -1) {
-      modalOptionalFields.splice(idx, 1);
-      if (key === 'image') currentModalImageData = null;
-    } else {
-      modalOptionalFields.push(key);
-    }
+    if (idx > -1) modalOptionalFields.splice(idx, 1);
+    else modalOptionalFields.push(key);
     renderModalOptionalFields();
   }
 
@@ -1270,31 +1283,20 @@
 
     fieldsContainer.innerHTML = optionalProjectFields
       .filter(f => modalOptionalFields.includes(f.key))
-      .map(f => {
-        if (f.type === 'image') {
-          return `
-            <div class="form-group">
-              <label>Photo</label>
-              <button class="btn btn-secondary btn-sm" style="width:100%; margin-bottom:6px;" onclick="triggerModalFilePicker()">Choose Photo</button>
-              <img id="modal-img-preview" style="display:${currentModalImageData ? 'block' : 'none'}; width:100%; height:120px; object-fit:cover; border-radius:8px;" ${currentModalImageData ? `src="${currentModalImageData}"` : ''} />
-            </div>
-          `;
-        }
-        return `
-          <div class="form-group">
-            <label>${f.label}</label>
-            <input type="${f.type}" id="modal-opt-${f.key}" placeholder="${f.placeholder}" value="${modalOptionalValues[f.key] || ''}" oninput="modalOptionalValues['${f.key}'] = this.value">
-          </div>
-        `;
-      }).join('');
+      .map(f => `
+        <div class="form-group">
+          <label>${f.label}</label>
+          <input type="${f.type}" id="modal-opt-${f.key}" placeholder="${f.placeholder}" value="${modalOptionalValues[f.key] || ''}" oninput="modalOptionalValues['${f.key}'] = this.value">
+        </div>
+      `).join('');
   }
 
-  function openFieldsModal(projectId) {
-    const proj = projects.find(p => p.id === projectId);
-    if (!proj) return;
-    editingFieldsProjectId = projectId;
-    fieldsModalSelection = optionalProjectFields.filter(f => hasOptionalField(proj, f.key)).map(f => f.key);
-    document.getElementById('fields-modal-title').innerText = `Details: ${proj.title}`;
+  function openFieldsModal(itemType, itemId) {
+    const item = (itemType === 'project' ? projects : wishlist).find(p => p.id === itemId);
+    if (!item) return;
+    editingFieldsTarget = { type: itemType, id: itemId };
+    fieldsModalSelection = optionalProjectFields.filter(f => hasOptionalField(item, f.key)).map(f => f.key);
+    document.getElementById('fields-modal-title').innerText = `Details: ${item.title}`;
     renderFieldsModalChips();
     document.getElementById('fields-modal').classList.add('active');
   }
@@ -1316,30 +1318,26 @@
     `).join('');
   }
 
-  function saveProjectFields() {
-    const proj = projects.find(p => p.id === editingFieldsProjectId);
-    if (!proj) return;
-    if (!Array.isArray(proj.optionalFields)) proj.optionalFields = [];
+  function saveFieldsModal() {
+    const item = (editingFieldsTarget.type === 'project' ? projects : wishlist).find(p => p.id === editingFieldsTarget.id);
+    if (!item) return;
+    if (!Array.isArray(item.optionalFields)) item.optionalFields = [];
 
-    const needsPhotoPicker = fieldsModalSelection.includes('image') && !proj.image;
     optionalProjectFields.forEach(f => {
       const shouldHave = fieldsModalSelection.includes(f.key);
-      const currentlyHas = hasOptionalField(proj, f.key);
+      const currentlyHas = hasOptionalField(item, f.key);
       if (shouldHave && !currentlyHas) {
-        proj.optionalFields.push(f.key);
-        if (f.type !== 'image' && !Object.prototype.hasOwnProperty.call(proj, f.key)) {
-          proj[f.key] = '';
-        }
+        item.optionalFields.push(f.key);
+        if (!Object.prototype.hasOwnProperty.call(item, f.key)) item[f.key] = '';
       } else if (!shouldHave) {
-        proj.optionalFields = proj.optionalFields.filter(k => k !== f.key);
-        delete proj[f.key];
+        item.optionalFields = item.optionalFields.filter(k => k !== f.key);
+        delete item[f.key];
       }
     });
 
     saveData();
     closeModal('fields-modal');
     render();
-    if (needsPhotoPicker) triggerGalleryPicker('project', proj.id);
   }
 
   function openAddModal() {
@@ -1370,6 +1368,11 @@
           <div class="glaze-select-grid" id="modal-glaze-chips"></div>
         </div>
         <div class="form-group">
+          <label>Photo</label>
+          <button class="btn btn-secondary btn-sm" style="width:100%; margin-bottom:6px;" onclick="triggerModalFilePicker()">Choose Photo</button>
+          <img id="modal-img-preview" style="display:none; width:100%; height:120px; object-fit:cover; border-radius:8px;" />
+        </div>
+        <div class="form-group">
           <label>Optional Details (add only what you need)</label>
           <div class="glaze-select-grid" id="modal-optional-chips"></div>
         </div>
@@ -1397,19 +1400,26 @@
           <input type="text" id="add-wish-title" placeholder="e.g. Fluted Pitcher">
         </div>
         <div class="form-group">
-          <label>Target Weight (g)</label>
-          <input type="number" id="add-wish-weight" placeholder="e.g. 800">
+          <label>Notes / Technique</label>
+          <textarea id="add-notes" rows="2" placeholder="Inspiration or throwing plan..."></textarea>
         </div>
         <div class="form-group">
-          <label>Notes / Technique</label>
-          <textarea id="add-wish-notes" rows="2" placeholder="Inspiration or throwing plan..."></textarea>
+          <label>Glazes</label>
+          <div class="glaze-select-grid" id="modal-glaze-chips"></div>
         </div>
         <div class="form-group">
           <label>Inspiration Photo</label>
           <button class="btn btn-secondary btn-sm" style="width:100%; margin-bottom:6px;" onclick="triggerModalFilePicker()">Choose Photo</button>
           <img id="modal-img-preview" style="display:none; width:100%; height:120px; object-fit:cover; border-radius:8px;" />
         </div>
+        <div class="form-group">
+          <label>Optional Details (add only what you need)</label>
+          <div class="glaze-select-grid" id="modal-optional-chips"></div>
+        </div>
+        <div id="modal-optional-fields"></div>
       `;
+      renderModalGlazeChips();
+      renderModalOptionalFields();
     }
 
     document.getElementById('add-modal').classList.add('active');
@@ -1417,6 +1427,20 @@
 
   function closeModal(modalId) {
     document.getElementById(modalId).classList.remove('active');
+  }
+
+  function applyModalOptionalFields(target) {
+    target.optionalFields = [];
+    optionalProjectFields.forEach(f => {
+      if (!modalOptionalFields.includes(f.key)) return;
+      const raw = (modalOptionalValues[f.key] || '').trim();
+      if (!raw) return;
+      const val = f.type === 'number' ? parseFloat(raw) : raw;
+      if (f.type === 'number' && (isNaN(val) || val === 0)) return;
+      target[f.key] = val;
+      target.optionalFields.push(f.key);
+    });
+    if (currentModalImageData) target.image = currentModalImageData;
   }
 
   function submitModalForm() {
@@ -1430,27 +1454,9 @@
         startedAt: document.getElementById('add-started-at').value || todayISO(),
         stage: 'Waiting for trimming',
         glazeIds: [...modalSelectedGlazes],
-        notes: document.getElementById('add-notes').value.trim(),
-        optionalFields: []
+        notes: document.getElementById('add-notes').value.trim()
       };
-
-      optionalProjectFields.forEach(f => {
-        if (!modalOptionalFields.includes(f.key)) return;
-        if (f.type === 'image') {
-          if (currentModalImageData) {
-            newProject.image = currentModalImageData;
-            newProject.optionalFields.push('image');
-          }
-        } else {
-          const raw = (modalOptionalValues[f.key] || '').trim();
-          if (!raw) return;
-          const val = f.type === 'number' ? parseFloat(raw) : raw;
-          if (f.type === 'number' && (isNaN(val) || val === 0)) return;
-          newProject[f.key] = val;
-          newProject.optionalFields.push(f.key);
-        }
-      });
-
+      applyModalOptionalFields(newProject);
       projects.unshift(newProject);
       saveData();
       showToast('Project added!');
@@ -1470,13 +1476,14 @@
       const title = document.getElementById('add-wish-title').value.trim();
       if (!title) { alert('Please enter a wishlist item title.'); return; }
 
-      wishlist.push({
+      const newWish = {
         id: Date.now(),
         title: title,
-        targetWeight: parseFloat(document.getElementById('add-wish-weight').value) || 1000,
-        image: currentModalImageData,
-        notes: document.getElementById('add-wish-notes').value.trim()
-      });
+        glazeIds: [...modalSelectedGlazes],
+        notes: document.getElementById('add-notes').value.trim()
+      };
+      applyModalOptionalFields(newWish);
+      wishlist.push(newWish);
       saveData();
       showToast('Added to wishlist!');
     }
