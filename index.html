@@ -448,7 +448,10 @@
   <div class="filter-bar" id="stage-filter-bar"></div>
 
   <div class="content-view active" id="view-projects">
-    <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px; text-align: center;">💡 Tap ◀/▶ to cycle status | Tap text/photos to edit</div>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+      <div style="font-size: 11px; color: var(--text-muted);">💡 Tap ◀/▶ to cycle status | Tap text/photos to edit</div>
+      <button class="btn btn-sm btn-outline" id="project-sort-btn" onclick="toggleProjectSort()" style="white-space:nowrap;">Sort: Oldest first</button>
+    </div>
     <div id="projects-list"></div>
   </div>
 
@@ -524,6 +527,7 @@
 <script>
   let activeTab = 'projects';
   let selectedStageFilter = null; // null means "All"
+  let projectSortOrder = 'oldest'; // 'oldest' | 'newest'
   let modalSelectedGlazes = [];
   let currentModalImageData = null;
   let activeEditingTarget = { type: 'project', id: null };
@@ -700,6 +704,11 @@
       // single-select: clicking the active filter clears it (back to All)
       selectedStageFilter = (selectedStageFilter === stage) ? null : stage;
     }
+    render();
+  }
+
+  function toggleProjectSort() {
+    projectSortOrder = projectSortOrder === 'oldest' ? 'newest' : 'oldest';
     render();
   }
 
@@ -976,9 +985,35 @@
   function render() {
     renderFilterBar();
 
-    const filteredProjects = selectedStageFilter === null
-      ? projects
-      : projects.filter(p => p.stage === selectedStageFilter);
+    const sortBtn = document.getElementById('project-sort-btn');
+    if (sortBtn) {
+      sortBtn.textContent = projectSortOrder === 'oldest' ? 'Sort: Oldest first' : 'Sort: Newest first';
+    }
+
+    const filteredProjects = (selectedStageFilter === null
+      ? [...projects]
+      : projects.filter(p => p.stage === selectedStageFilter)
+    ).sort((a, b) => {
+      const da = a.startedAt || '';
+      const db = b.startedAt || '';
+      const nameA = (a.title || '').trim();
+      const nameB = (b.title || '').trim();
+
+      // Both have dates: sort by date (direction toggle), then alphabetical by name
+      if (da && db) {
+        if (da !== db) {
+          return projectSortOrder === 'oldest' ? da.localeCompare(db) : db.localeCompare(da);
+        }
+        return nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
+      }
+
+      // One has date, other doesn't: dated projects come first (in either sort direction)
+      if (da && !db) return -1;
+      if (!da && db) return 1;
+
+      // Neither has date: alphabetical by name only
+      return nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
+    });
 
     const projectsContainer = document.getElementById('projects-list');
     if (filteredProjects.length === 0) {
