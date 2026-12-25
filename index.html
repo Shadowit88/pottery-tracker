@@ -609,6 +609,18 @@
     });
   }
 
+  const defaultGlazes = [
+    'אזמרלדה', 'אפור מנוקד', 'דב לבן', 'חול ים', 'חמאת בוטנים',
+    'טורקיז', 'כחול', 'כחול צפה', 'סלדון', 'רון רוי', 'רסברי',
+    'שחור מבריק', 'תכלת'
+  ].map((name, i) => ({ id: i + 1, name, cone: '', available: true }));
+
+  const GLAZE_LIST_VERSION = '3';
+
+  function sortGlazes() {
+    glazes.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he', { sensitivity: 'base' }));
+  }
+
   let glazes = JSON.parse(localStorage.getItem('pottery_glazes')) || [];
   let projects = JSON.parse(localStorage.getItem('pottery_projects')) || [];
   let wishlist = JSON.parse(localStorage.getItem('pottery_wishlist')) || [];
@@ -664,6 +676,7 @@
       changed = true;
     } else {
       configurableFields.forEach(f => {
+        if (item.defaultFields.includes(f.key)) return;
         if (!item.optionalFields.includes(f.key) && Object.prototype.hasOwnProperty.call(item, f.key)) {
           delete item[f.key];
           changed = true;
@@ -695,6 +708,22 @@
   }
 
   normalizeData();
+
+  function seedDefaultGlazes() {
+    if (localStorage.getItem('pottery_glazes_version') !== GLAZE_LIST_VERSION) {
+      glazes = defaultGlazes.map(g => ({ ...g }));
+      // Old glazes no longer exist, so clear old glaze assignments
+      [...projects, ...wishlist].forEach(item => {
+        item.glazeIds = [];
+      });
+      saveData();
+      localStorage.setItem('pottery_glazes_version', GLAZE_LIST_VERSION);
+    } else {
+      sortGlazes();
+    }
+  }
+
+  seedDefaultGlazes();
 
   function countTotalImages() {
     const projectImages = projects.filter(p => Boolean(p.image)).length;
@@ -772,7 +801,7 @@
       <div class="glaze-section-title">Glazes:</div>
       <div class="glaze-tags editable" onclick="makeEditable(this, ${item.id}, 'glazeIds', 'glazes', '${itemType}')">
         ${assigned.length > 0
-          ? assigned.map(g => `<span class="glaze-tag">${g.name}</span>`).join('')
+          ? assigned.map(g => `<span class="glaze-tag" dir="auto">${g.name}</span>`).join('')
           : '<span class="glaze-tag" style="background:#e0e0e0; color:#666;">None / Raw Finish</span>'}
       </div>
     `;
@@ -1254,11 +1283,12 @@
       }).join('');
     }
 
+    sortGlazes();
     document.getElementById('glazes-list').innerHTML = glazes.map(g => `
       <div class="glaze-item">
         <div>
-          <div style="font-weight:600; font-size:13px; ${!g.available ? 'color:#999; text-decoration:line-through;' : ''}">${g.name}</div>
-          <div style="font-size:11px; color:var(--text-muted);">${g.cone}</div>
+          <div dir="auto" style="font-weight:600; font-size:13px; ${!g.available ? 'color:#999; text-decoration:line-through;' : ''}">${g.name}</div>
+          ${g.cone ? `<div style="font-size:11px; color:var(--text-muted);">${g.cone}</div>` : ''}
         </div>
         <div style="display: flex; gap: 6px;">
           <button class="btn btn-sm ${g.available ? 'btn-secondary' : ''}" onclick="toggleGlazeStatus(${g.id})">
@@ -1324,8 +1354,8 @@
     glazes.filter(g => g.available).forEach(g => {
       const isSelected = modalSelectedGlazes.includes(g.id);
       html += `
-        <div class="glaze-select-chip ${isSelected ? 'selected' : ''}" onclick="toggleModalGlazeSelect(${g.id})">
-          ${g.name} (${g.cone})
+        <div class="glaze-select-chip ${isSelected ? 'selected' : ''}" dir="auto" onclick="toggleModalGlazeSelect(${g.id})">
+          ${g.name}${g.cone ? ` (${g.cone})` : ''}
         </div>
       `;
     });
@@ -1622,9 +1652,10 @@
       glazes.push({
         id: Date.now(),
         name: name,
-        cone: document.getElementById('add-glaze-cone').value.trim() || 'Cone 6',
+        cone: document.getElementById('add-glaze-cone').value.trim(),
         available: true
       });
+      sortGlazes();
       saveData();
       showToast('Glaze added!');
     } else if (activeTab === 'wishlist') {
