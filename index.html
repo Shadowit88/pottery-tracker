@@ -446,6 +446,7 @@
   <div class="app-header">
     <span class="app-title" id="header-title">Pottery Track</span>
     <div class="header-actions">
+      <button class="btn btn-sm btn-outline" onclick="openInfoModal()" title="How to use">ℹ️ Info</button>
       <button class="btn btn-sm btn-outline" onclick="openBackupModal()">💾 Backup</button>
       <button class="btn btn-sm btn-outline" onclick="openSettingsModal()" title="Project detail settings">⚙️ Settings</button>
       <button class="btn btn-sm" id="top-action-btn" onclick="openAddModal()">+ Add</button>
@@ -538,6 +539,29 @@
         <button class="btn" style="width:100%;" onclick="confirmDefaultFieldsSettings('all')">Existing + New items</button>
         <button class="btn btn-secondary" style="width:100%;" onclick="confirmDefaultFieldsSettings('new')">New items only</button>
         <button class="btn btn-outline" style="width:100%;" onclick="cancelDefaultFieldsSettings()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info / How to Use Modal -->
+  <div class="modal" id="info-modal">
+    <div class="modal-content">
+      <div class="modal-title">How to use Pottery Track</div>
+      <div style="font-size:13px; color:var(--text-main); line-height:1.5; display:flex; flex-direction:column; gap:10px;">
+        <div><div style="font-weight:700; margin-bottom:2px;">1. Projects &amp; status</div>
+        <div style="color:var(--text-muted);">Tap <b>+ Add</b> to create a project (it gets today’s starting date). Use the <b>◀ ▶</b> arrows on a card to move it through the workflow: Trimming → Bisque fire → Glaze → Pick up → Done. Use the stage chips to filter, and the sort button to switch between Oldest/Newest first.</div></div>
+        <div><div style="font-weight:700; margin-bottom:2px;">2. Photos</div>
+        <div style="color:var(--text-muted);">Tap <b>Add/Choose Photo</b> on a card (or in the add form) to attach a photo. Tap the photo to view it full size, or <b>🗑️ Photo</b> to remove it.</div></div>
+        <div><div style="font-weight:700; margin-bottom:2px;">3. More details</div>
+        <div style="color:var(--text-muted);">Tap <b>+ Add details</b> to show extra fields like Clay Body, Weight, and Before/After Dimensions. Tap any text to edit it inline. Use <b>⚙️ Settings</b> to choose which details appear by default for new (or existing) items.</div></div>
+        <div><div style="font-weight:700; margin-bottom:2px;">4. Glazes list</div>
+        <div style="color:var(--text-muted);">The <b>Glazes</b> tab holds your studio glaze master list. Add glazes, <b>Activate/Deactivate</b> them, and select them on project or wishlist cards.</div></div>
+        <div><div style="font-weight:700; margin-bottom:2px;">5. Wishlist</div>
+        <div style="color:var(--text-muted);">Save future ideas in <b>Wishlist</b> with the same details, photos, and glazes. Tap <b>Start Project</b> to move an idea into Projects — it keeps its details and gets today’s starting date.</div></div>
+        <div style="font-size:11px; color:var(--text-muted); border-top:1px dashed var(--border-color); padding-top:8px;">Everything is saved locally in your browser. Use <b>💾 Backup</b> to export/import a JSON file.</div>
+      </div>
+      <div style="margin-top:14px;">
+        <button class="btn" style="width:100%;" onclick="closeModal('info-modal')">Got it</button>
       </div>
     </div>
   </div>
@@ -1675,6 +1699,10 @@
 
     closeModal('add-modal');
     render();
+  }
+
+  function openInfoModal() {
+    document.getElementById('info-modal').classList.add('active');
   }
 
   function openBackupModal() {
