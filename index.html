@@ -614,7 +614,7 @@
     { key: 'notes', label: 'Notes', type: 'textarea', placeholder: 'Throwing details...' },
     { key: 'glazeIds', label: 'Glazes', type: 'glazes' },
     { key: 'clay', label: 'Clay Body', type: 'text', placeholder: 'e.g. Speckled Buff' },
-    { key: 'weight', label: 'Weight (g)', type: 'number', placeholder: 'e.g. 500' },
+    { key: 'weight', label: 'Weight (g)', type: 'text', placeholder: 'e.g. 500g' },
     { key: 'beforeSize', label: 'Before Dimensions', type: 'text', placeholder: 'e.g. 10cm W × 8cm H' },
     { key: 'afterSize', label: 'After Dimensions', type: 'text', placeholder: 'e.g. 14cm W × 8cm H' }
   ];
@@ -799,16 +799,15 @@
   function optionalFieldDisplay(project, field) {
     const val = project[field.key];
     if (val === '' || val === null || val === undefined) return 'Click to add...';
-    if (field.type === 'number') return `${val}g`;
+    if (field.key === 'weight' && /^\d+(\.\d+)?$/.test(String(val).trim())) return `${val}g`;
     return val;
   }
 
   function optionalRowsHtml(item, itemType) {
     return configurableFields
-      .filter(f => (f.type === 'text' || f.type === 'number') && isFieldShown(item, f.key))
+      .filter(f => f.type === 'text' && isFieldShown(item, f.key))
       .map(f => {
-        const inputType = f.type === 'number' ? ', \'number\'' : '';
-        return `<div class="meta-row">${f.label}: <span class="editable" onclick="makeEditable(this, ${item.id}, '${f.key}'${inputType}, 'text', '${itemType}')">${optionalFieldDisplay(item, f)}</span></div>`;
+        return `<div class="meta-row">${f.label}: <span class="editable" onclick="makeEditable(this, ${item.id}, '${f.key}', '${f.type}', '${itemType}')">${optionalFieldDisplay(item, f)}</span></div>`;
       })
       .join('');
   }
@@ -1180,17 +1179,11 @@
 
     const input = document.createElement(type === 'textarea' ? 'textarea' : 'input');
     input.className = 'inline-input';
-    if (type === 'number') input.type = 'number';
     if (type === 'date') input.type = 'date';
     input.value = item[field] || '';
 
     const save = () => {
-      const val = input.value.trim();
-      if (type === 'number') {
-        item[field] = val ? parseFloat(val) : 0;
-      } else {
-        item[field] = val;
-      }
+      item[field] = input.value.trim();
       saveData();
       render();
     };
@@ -1498,7 +1491,7 @@
       const currentlyHas = isFieldShown(item, f.key);
       if (shouldHave && !currentlyHas) {
         item.optionalFields.push(f.key);
-        if (!Object.prototype.hasOwnProperty.call(item, f.key) && (f.type === 'text' || f.type === 'number')) {
+        if (!Object.prototype.hasOwnProperty.call(item, f.key) && f.type === 'text') {
           item[f.key] = '';
         }
       } else if (!shouldHave) {
@@ -1644,10 +1637,8 @@
       } else if (f.type === 'textarea') {
         target.notes = (modalOptionalValues['notes'] || '').trim();
       } else {
-        const raw = (modalOptionalValues[f.key] || '').trim();
-        if (!raw) return;
-        const val = f.type === 'number' ? parseFloat(raw) : raw;
-        if (f.type === 'number' && (isNaN(val) || val === 0)) return;
+        const val = (modalOptionalValues[f.key] || '').trim();
+        if (!val) return;
         target[f.key] = val;
       }
       if (!isDefault) target.optionalFields.push(f.key);
