@@ -433,6 +433,38 @@
 <div class="screen">
   <div class="toast" id="toast">Saved locally!</div>
 
+  <!-- Terms / Responsibility Gate -->
+  <div class="modal" id="terms-modal" style="z-index: 600;">
+    <div class="modal-content" style="max-width: 420px;">
+      <div class="modal-title">Use at Your Own Responsibility</div>
+      <div style="font-size: 12px; color: var(--text-muted); line-height: 1.6; display:flex; flex-direction:column; gap:10px;">
+        <div>Pottery Tracker is provided “as is” for personal use.</div>
+        <div>By using this website, you agree that you do so at your own responsibility.</div>
+        <div>There is no warranty. The creator is not responsible for any data loss, errors, or other issues that may result from using this website.</div>
+        <div>Your data is stored locally in your browser on this device. It may be lost (for example, if browser data is cleared, the device changes, or an error occurs). You are responsible for backing up your own data.</div>
+        <div style="font-weight:600; color:var(--text-main);">If you do not agree, you will not be able to use this website.</div>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:16px;">
+        <button class="btn btn-secondary" style="flex:1;" onclick="declineTerms()">I Don’t Agree</button>
+        <button class="btn" style="flex:1;" onclick="acceptTerms()">I Agree</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Blocked screen shown when terms are declined -->
+  <div id="terms-blocked" style="display:none; position:absolute; inset:0; background:#fcfbfa; z-index:500; padding:48px 24px; text-align:center;">
+    <div style="max-width:340px; margin:40px auto 0 auto;">
+      <div style="font-size:40px; margin-bottom:16px;">🚫</div>
+      <div style="font-size:20px; font-weight:800; margin-bottom:12px; color:var(--text-main);">Access Blocked</div>
+      <div style="font-size:13px; color:var(--text-muted); line-height:1.7; margin-bottom:20px;">
+        You can’t use this website because you did not agree to the terms of use.
+        <br><br>
+        If you change your mind, you can review the terms again.
+      </div>
+      <button class="btn" onclick="showTerms()">Review Terms Again</button>
+    </div>
+  </div>
+
   <!-- Lightbox Modal for Full Image View -->
   <div class="lightbox" id="lightbox" onclick="closeLightbox()">
     <button class="lightbox-close" onclick="closeLightbox()">&times;</button>
@@ -652,6 +684,9 @@
   let autoBackupEnabled = JSON.parse(localStorage.getItem('pottery_auto_backup_enabled')) ?? false;
   let lastBackupTimestamp = parseInt(localStorage.getItem('pottery_last_backup_time')) || 0;
   let defaultFieldKeys = JSON.parse(localStorage.getItem('pottery_default_fields')) || ['image', 'notes', 'glazeIds'];
+
+  const TERMS_KEY = 'pottery_terms_accepted_v1';
+  const TERMS_VERSION = 'v1';
 
   // Legacy placeholder values used by older versions of the app
   const legacyOptionalDefaults = {
@@ -1702,7 +1737,37 @@
     document.getElementById('backup-modal').classList.add('active');
   }
 
+  function hasAcceptedTerms() {
+    try {
+      return JSON.parse(localStorage.getItem(TERMS_KEY))?.version === TERMS_VERSION;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function showTerms() {
+    document.getElementById('terms-blocked').style.display = 'none';
+    document.getElementById('terms-modal').classList.add('active');
+  }
+
+  function acceptTerms() {
+    localStorage.setItem(TERMS_KEY, JSON.stringify({ version: TERMS_VERSION, acceptedAt: new Date().toISOString() }));
+    document.getElementById('terms-modal').classList.remove('active');
+    document.getElementById('terms-blocked').style.display = 'none';
+    render();
+    checkScheduledBackupReminder();
+  }
+
+  function declineTerms() {
+    document.getElementById('terms-modal').classList.remove('active');
+    document.getElementById('terms-blocked').style.display = 'block';
+  }
+
   window.onload = function() {
+    if (!hasAcceptedTerms()) {
+      showTerms();
+      return;
+    }
     render();
     checkScheduledBackupReminder();
   };
