@@ -1039,6 +1039,7 @@
       });
       projects.unshift(newProject);
       wishlist = wishlist.filter(item => item.id !== wishlistId);
+      selectedStageFilter = 'Waiting for trimming';
       saveData();
       switchTab('projects');
     }
